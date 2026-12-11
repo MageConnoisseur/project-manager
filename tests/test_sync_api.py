@@ -105,6 +105,7 @@ class SyncApiTests(unittest.TestCase):
 
         created = self.client.post("/lists", json={"name": "Home"}, headers=headers)
         self.assertEqual(created.headers.get("x-sync-revision"), "1")
+        self.assertIn("application/json", created.headers["content-type"])
         workspace_id = created.json()["id"]
 
         project = self.client.post(
@@ -189,6 +190,8 @@ class SyncApiTests(unittest.TestCase):
 
         self.assertEqual(first.status_code, 200, first.text)
         self.assertEqual(second.status_code, 200, second.text)
+        self.assertIn("application/json", first.headers["content-type"])
+        self.assertIn("application/json", second.headers["content-type"])
         self.assertEqual(first.json(), second.json())
         self.assertEqual(first.json()["due_date"], "2026-01-02")
         self.assertFalse(first.json()["is_completed"])
@@ -277,6 +280,36 @@ class SyncApiTests(unittest.TestCase):
             headers=headers,
         )
         self.assertEqual(removed.status_code, 204, removed.text)
+
+    def test_health_is_json_and_local_origins_are_allowed(self):
+        for origin in (
+            "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "https://project-manager-xi-two.vercel.app",
+        ):
+            response = self.client.get("/health", headers={"Origin": origin})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json(), {"status": "ok"})
+            self.assertIn("application/json", response.headers["content-type"])
+            self.assertEqual(response.headers.get("access-control-allow-origin"), origin)
+
+        blocked = self.client.get("/health", headers={"Origin": "https://evil.example"})
+        self.assertEqual(blocked.status_code, 200, blocked.text)
+        self.assertNotEqual(blocked.headers.get("access-control-allow-origin"), "https://evil.example")
+
+    def test_postgres_url_uses_installed_psycopg2_driver(self):
+        from app.database import prepare_database_url
+
+        url = prepare_database_url(
+            "postgres://user:secret@ep-host.neon.tech/neondb?channel_binding=require"
+        )
+        self.assertTrue(url.startswith("postgresql+psycopg2://"), url)
+        self.assertNotIn("channel_binding", url)
+        self.assertIn("sslmode=require", url)
+        self.assertIn("ep-host.neon.tech", url)
+
+        explicit = prepare_database_url("postgresql+psycopg2://user:secret@localhost:5432/app")
+        self.assertTrue(explicit.startswith("postgresql+psycopg2://"), explicit)
 
     def test_push_without_firebase_credentials_does_not_raise(self):
         push_sync_revision(user_id=1, revision=1, exclude_device_id=None)
