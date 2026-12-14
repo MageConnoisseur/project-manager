@@ -6,6 +6,7 @@ Run locally with:
 """
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,15 +15,27 @@ from sqlalchemy.exc import OperationalError
 
 from app.config import CORS_ALLOW_VERCEL, CORS_ORIGINS
 from app.core.idempotency_middleware import IdempotencyMiddleware
-from app.database import check_database_connection
+from app.database import check_database_connection, ensure_sync_schema
 from app.routers import auth, devices, lists, projects, sync, tasks
 
 logger = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Prepare phone-sync tables, then serve. A database problem must not block /health."""
+    try:
+        ensure_sync_schema()
+    except Exception:
+        logger.exception("Could not prepare phone sync tables")
+    yield
+
 
 app = FastAPI(
     title="Project Manager API",
     description="Multi-user task manager with lists, projects, priorities, and JWT auth.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 # --- CORS ---
@@ -36,9 +49,14 @@ cors_kwargs: dict = {
     "allow_headers": ["*"],
 }
 
+# Vite opens as localhost or 127.0.0.1, and the port is not always 5173.
+# A missing match makes the browser hide the response and the website reports
+# "Cannot reach the API" plus a CORS error.
+origin_patterns = [r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?"]
 if CORS_ALLOW_VERCEL:
     # Matches https://your-app.vercel.app and preview URLs like https://your-app-abc123.vercel.app
-    cors_kwargs["allow_origin_regex"] = r"https://.*\.vercel\.app"
+    origin_patterns.append(r"https://.*\.vercel\.app")
+cors_kwargs["allow_origin_regex"] = "|".join(f"(?:{pattern})" for pattern in origin_patterns)
 
 # Added first so CORS stays outermost and can label every response, including replays.
 app.add_middleware(IdempotencyMiddleware)

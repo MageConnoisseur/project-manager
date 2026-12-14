@@ -52,7 +52,8 @@ export const apiClient = axios.create({
 });
 
 /**
- * Build a helpful message when the browser never got an HTTP response (CORS, wrong URL, offline).
+ * Build a helpful message when the browser never got an HTTP response
+ * (server still waking up, offline, or the response was blocked).
  */
 export function getNetworkErrorHint(): string {
   if (isApiUrlMisconfigured) {
@@ -64,8 +65,7 @@ export function getNetworkErrorHint(): string {
 
   return (
     `Cannot reach the API at ${baseURL}. ` +
-    'Check that Render is running (/health), DATABASE_URL is set, and CORS_ORIGINS on Render ' +
-    'includes this site (or CORS_ALLOW_VERCEL=true).'
+    'The server may still be waking up. Wait a moment and try again.'
   );
 }
 

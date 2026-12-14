@@ -40,7 +40,12 @@ class SessionStore(context: Context) {
     }
 
     fun serverUrl(defaultUrl: String): String {
-        return prefs.getString(KEY_SERVER, null)?.takeIf { it.isNotBlank() } ?: defaultUrl
+        val saved = prefs.getString(KEY_SERVER, null)?.takeIf { it.isNotBlank() } ?: return defaultUrl
+        // Installs that already saved the retired host would keep timing out.
+        if (saved.contains(RETIRED_HOST)) {
+            return defaultUrl
+        }
+        return saved
     }
 
     fun saveServer(url: String) {
@@ -86,6 +91,7 @@ class SessionStore(context: Context) {
         private const val KEY_SERVER = "server"
         private const val KEY_DEVICE = "device"
         private const val KEY_FCM = "fcm"
+        private const val RETIRED_HOST = "project-manager-api.onrender.com"
 
         fun jwtExp(token: String): Long? = jwtPayload(token)?.optLong("exp")?.takeIf { it > 0 }
 

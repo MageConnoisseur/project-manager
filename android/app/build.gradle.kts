@@ -28,8 +28,10 @@ android {
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
 
+        // Same Render service the website build calls. The old
+        // project-manager-api.onrender.com host accepts TCP and never answers.
         val apiBase = (findProperty("apiBaseUrl") as String?)
-            ?: "https://project-manager-api.onrender.com/"
+            ?: "https://project-manager-7zm1.onrender.com/"
         buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
     }
 
